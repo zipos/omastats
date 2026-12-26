@@ -859,8 +859,9 @@ class GpuSampler:
         "power.draw,clocks.gr,clocks.max.gr,fan.speed,power.limit"
     )
     VENDORS = {"0x1002": "amd", "0x10de": "nvidia", "0x8086": "intel"}
-    # The kernel names of the driver for the GPU in Apple silicon.
-    APPLE_DRIVERS = ("aurora", "asahi")
+    # The kernel names of the driver for the GPU in Apple silicon. On an M5 Pro
+    # the device is bound to "drm_aurora" and its clients name "aurora-agx".
+    APPLE_DRIVERS = ("aurora", "asahi", "drm_aurora", "aurora-agx")
 
     def __init__(self) -> None:
         self.cards: list[GpuCard] = []
@@ -1079,6 +1080,11 @@ class GpuSampler:
         # Zero until the firmware's first reading.
         power = keyed_float(stats, "power_mw")
         used = keyed_float(memory, "user_resident")
+        # Newer chips do not say what is resident, only what is committed: what
+        # programs reserved, some of which may not be in RAM.
+        committed = used is None
+        if committed:
+            used = keyed_float(memory, "user_committed")
         if used is not None:
             used += keyed_float(memory, "kernel_resident") or 0.0
         # The GPU shares the machine's RAM: all of it, unless the driver has a limit.
@@ -1091,6 +1097,7 @@ class GpuSampler:
             "util": None,
             "memUsed": used,
             "memTotal": total if used is not None else None,
+            "memCommitted": committed and used is not None,
             "temp": None,
             "power": power / 1000 if power else None,
             "powerLimit": None,

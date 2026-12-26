@@ -213,6 +213,13 @@ function gpuMemoryPercent(gpu) {
   return isFinite(used) && isFinite(total) && used >= 0 && total > 0 ? Math.min(100, used / total * 100) : null
 }
 
+// What a card's memory figure measures. "memCommitted" marks one that counts
+// what programs reserved, because the driver does not say what is in use.
+function gpuMemoryLabel(gpu) {
+  if (gpu && gpu.memCommitted) return "Memory reserved"
+  return gpu && gpu.integrated ? "Memory" : "VRAM"
+}
+
 // ---------------------------------------------------------------- sensors
 
 function finiteValue(v) {
@@ -429,7 +436,7 @@ function labelSignal(module, snapshot, gpu, disk) {
     if (!gpu || gpu.asleep) return null
     p = module === "gpu" ? gpu.util : gpuMemoryPercent(gpu)
     if (!valid(p)) return null
-    return signal(p, 85, 95, (module === "gpu" ? "GPU busy " : "VRAM used ") + percentText(p))
+    return signal(p, 85, 95, (module === "gpu" ? "GPU busy " : gpu.memCommitted ? "Memory reserved " : "VRAM used ") + percentText(p))
   }
   if (module === "network") {
     var net = snapshot.net || {}

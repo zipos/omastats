@@ -89,7 +89,7 @@ Column {
 
       StatRow {
         visible: gpuCard.hasMemory
-        label: gpuCard.gpu && gpuCard.gpu.integrated ? "Memory" : "VRAM"
+        label: Model.gpuMemoryLabel(gpuCard.gpu)
         detail: gpuCard.hasMemory ? Model.percentText(Model.gpuMemoryPercent(gpuCard.gpu)) : ""
         value: gpuCard.gpu ? Model.pairText(gpuCard.gpu.memUsed, gpuCard.gpu.memTotal).replace(/ [A-Z]+$/, "") : ""
         unit: gpuCard.gpu ? Model.bytesParts(gpuCard.gpu.memTotal).unit : ""

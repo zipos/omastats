@@ -573,6 +573,15 @@ test("Sensors speaks for the discrete GPU and lists NVIDIA temperature and fan",
   assert.ok(model.sensorOptions(snapshot).some(o => o.value === "gpufan:0000:01:00.0"));
 });
 
+test("reserved GPU memory is not called used", () => {
+  const m5 = { id: "2300000000.gpu", integrated: true, memUsed: 24446746624, memTotal: 42292604928, memCommitted: true };
+  assert.equal(model.gpuMemoryLabel(m5), "Memory reserved");
+  assert.equal(Math.round(model.gpuMemoryPercent(m5)), 58);
+  assert.equal(model.gpuMemoryLabel({ ...m5, memCommitted: false }), "Memory");
+  assert.equal(model.gpuMemoryLabel({ integrated: false }), "VRAM");
+  assert.equal(model.gpuMemoryLabel(null), "VRAM");
+});
+
 test("an integrated GPU still stands for GPU when it is the only one", () => {
   const gpus = [{ id: "0000:00:02.0", integrated: true, name: "Intel UHD", vendor: "intel", temp: 44 }];
   assert.deepEqual(plain(model.sensorGpus({ gpus })), gpus);

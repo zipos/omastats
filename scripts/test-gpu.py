@@ -119,6 +119,24 @@ class AppleTests(unittest.TestCase):
             self.now = 102.0
             self.assertEqual(sampler.sample_all()[0]["util"], 25.0)
 
+    def test_an_m5_has_other_driver_names_and_only_committed_memory(self):
+        _, values = self.sampler()
+        values[f"{self.DEVICE}/uevent"] = "DRIVER=drm_aurora\nOF_NAME=gpu\nOF_COMPATIBLE_0=apple,agx-g17s"
+        values["/proc/device-tree/model"] = "Apple MacBook Pro (14-inch, M5 Pro, 2026)\0"
+        values[f"{self.DEVICE}/agx_stats"] = "achieved_frequency_hz 1620000000\nbusy_ns 4481940866933\npower_mw unsupported"
+        values[f"{self.DEVICE}/gpu_memory"] = "limit 42292604928\nuser_committed 23447945216\nkernel_resident 998801408"
+        sampler = NAMESPACE["GpuSampler"]()
+        card = sampler.sample_all()[0]
+        self.assertEqual((card["name"], card["mhz"], card["power"]), ("Apple M5 Pro", 1620.0, None))
+        self.assertEqual(card["memUsed"], 23447945216 + 998801408)
+        self.assertEqual(card["memTotal"], 42292604928)
+        self.assertTrue(card["memCommitted"])
+        # Nothing resident is an answer, not a missing value.
+        values[f"{self.DEVICE}/gpu_memory"] += "\nuser_resident 0"
+        card = sampler.sample_all()[0]
+        self.assertEqual((card["memUsed"], card["memCommitted"]), (998801408, False))
+        self.assertEqual(sampler.driver_slots()["aurora-agx"], "206400000.gpu")
+
     def test_values_the_chip_lacks_stay_blank(self):
         sampler, values = self.sampler()
         for stats in (AGX_STATS_QUALIFIED, "unsupported", ""):
@@ -128,6 +146,7 @@ class AppleTests(unittest.TestCase):
             card = sampler.sample_all()[0]
             for key in ("util", "power", "mhz", "memUsed", "memTotal"):
                 self.assertIsNone(card[key], key)
+            self.assertFalse(card["memCommitted"])
 
     def test_chips_are_named_by_the_machine(self):
         chip = NAMESPACE["apple_chip"]

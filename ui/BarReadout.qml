@@ -217,7 +217,7 @@ WidgetButton {
         if (Model.wattsText(gpu.power)) parts.push(Model.wattsText(gpu.power))
         if (Model.freqText(gpu.mhz)) parts.push(Model.freqText(gpu.mhz))
         if (isFinite(Number(gpu.temp))) parts.push(Model.tempLongText(gpu.temp, temperatureUnit))
-        if (gpuMemoryPercent !== null) parts.push("VRAM " + Model.percentText(gpuMemoryPercent))
+        if (gpuMemoryPercent !== null) parts.push((gpu.memCommitted ? "Memory reserved " : "VRAM ") + Model.percentText(gpuMemoryPercent))
         if (gpu.memTotal > 0) parts.push(Model.pairText(gpu.memUsed, gpu.memTotal))
         return parts.join(" · ")
       case "memory":

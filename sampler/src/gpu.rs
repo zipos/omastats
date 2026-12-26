@@ -23,8 +23,9 @@ enum Kind {
     Apple,
 }
 
-/// The kernel names of the driver for the GPU in Apple silicon.
-const APPLE_DRIVERS: [&str; 2] = ["aurora", "asahi"];
+/// The kernel names of the driver for the GPU in Apple silicon. On an M5 Pro
+/// the device is bound to "drm_aurora" and its clients name "aurora-agx".
+const APPLE_DRIVERS: [&str; 4] = ["aurora", "asahi", "drm_aurora", "aurora-agx"];
 
 impl Kind {
     fn vendor(self) -> &'static str {
@@ -279,7 +280,11 @@ fn apple_reading(card: &GpuCard, stats: &str, memory: &str, ram: Option<f64>) ->
     let hz = keyed_f64(stats, "achieved_frequency_hz").or_else(|| keyed_f64(stats, "requested_frequency_hz"));
     // Zero until the firmware's first reading.
     let power = keyed_f64(stats, "power_mw").filter(positive);
-    let used = keyed_f64(memory, "user_resident")
+    // Newer chips do not say what is resident, only what is committed: what
+    // programs reserved, some of which may not be in RAM.
+    let resident = keyed_f64(memory, "user_resident");
+    let used = resident
+        .or_else(|| keyed_f64(memory, "user_committed"))
         .map(|user| user + keyed_f64(memory, "kernel_resident").unwrap_or(0.0));
     // The GPU shares the machine's RAM: all of it, unless the driver has a limit.
     let total = keyed_f64(memory, "limit").filter(positive).or(ram);
@@ -291,6 +296,7 @@ fn apple_reading(card: &GpuCard, stats: &str, memory: &str, ram: Option<f64>) ->
         "util": Value::Null,
         "memUsed": opt_f64(used),
         "memTotal": opt_f64(used.and(total)),
+        "memCommitted": resident.is_none() && used.is_some(),
         "temp": Value::Null,
         "power": opt_f64(power.map(|mw| mw / 1000.0)),
         "powerLimit": Value::Null,
@@ -798,6 +804,27 @@ limit 0\nclient_limit 0\nheld_limit 8208719872\n";
     }
 
     #[test]
+    fn an_m5_reports_committed_memory() {
+        let gpu = card(Kind::Apple, "2300000000.gpu", false);
+        let stats = "utilisation_status valid\nrequested_frequency_hz unsupported\n\
+achieved_frequency_hz 1620000000\nbusy_ns 4481940866933\npower_mw unsupported\n";
+        let memory = "limit 42292604928\nuser_committed 23447945216\nkernel_resident 998801408\n";
+        let reading = apple_reading(&gpu, stats, memory, Some(48e9));
+        assert_eq!(reading["memUsed"], 24_446_746_624.0);
+        assert_eq!(reading["memTotal"], 42_292_604_928.0);
+        assert_eq!(reading["memCommitted"], true);
+        // Nothing resident is an answer, not a missing value.
+        let idle = apple_reading(&gpu, stats, &format!("{memory}user_resident 0\n"), Some(48e9));
+        assert_eq!(idle["memUsed"], 998_801_408.0);
+        assert_eq!(idle["memCommitted"], false);
+        assert_eq!(reading["mhz"], 1620.0);
+        assert!(reading["power"].is_null());
+        for driver in ["drm_aurora", "aurora-agx"] {
+            assert!(APPLE_DRIVERS.contains(&driver));
+        }
+    }
+
+    #[test]
     fn apple_values_the_chip_lacks_stay_blank() {
         let gpu = card(Kind::Apple, "206400000.gpu", false);
         for stats in [AGX_STATS_QUALIFIED, "unsupported\n", ""] {
@@ -805,6 +832,7 @@ limit 0\nclient_limit 0\nheld_limit 8208719872\n";
             for key in ["util", "memUsed", "memTotal", "power", "mhz"] {
                 assert!(reading[key].is_null(), "{key}");
             }
+            assert_eq!(reading["memCommitted"], false);
         }
         assert_eq!(keyed_f64(AGX_STATS_QUALIFIED, "busy_ns"), None);
         assert_eq!(keyed_f64("achieved_frequency_hz 1578000000\n", "achieved_frequency_hz"), Some(1_578_000_000.0));

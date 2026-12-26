@@ -37,7 +37,10 @@ shows every detected card, including cards whose telemetry is unavailable.
 On Apple silicon the `aurora` driver reports the GPU's busy time, power, clock
 and memory, and OmaStats works out the load from the busy time. Its memory is the
 machine's own RAM. The driver gives the GPU's temperature in no documented unit,
-so it stays blank, and so does anything a newer chip does not report yet.
+so it stays blank, and so does anything a newer chip does not report yet, such as
+the power of an M5. An M5 also does not say how much GPU memory is in RAM, only
+how much programs reserved, so its figure is labelled "Memory reserved" and can
+be higher than what is in use.
 On always-on Intel Xe devices, OmaStats estimates render activity from
 the change in GT0 idle residency between samples and reads the GT0 clock.
 Media engines are separate. Missing counters or temperature sensors stay blank. AMD cards also show their memory clock, which reveals VRAM stuck at full speed
